@@ -33,6 +33,8 @@ const routes = createRoutes({
     dates: async () => Object.keys((await data).days).sort(),
     day: async date => (await data).days[date] ?? null,
     report: async week => (await data).weeks[week] ?? null,
+    pool: async date => ((await data).pools ?? {})[date] ?? null,
+    pools: async () => (await data).pools ?? {},
   },
   store: {
     likes: id => {

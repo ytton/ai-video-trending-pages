@@ -51,6 +51,8 @@ function idAliases(id) {
  */
 export function createRoutes({ content, store, isUpload }) {
   const { dates } = content
+  const poolOf = async date => (typeof content.pool === 'function' ? await content.pool(date) : null)
+  const allPools = async () => (typeof content.pools === 'function' ? await content.pools() : {})
   const day = async date => {
     const d = /^\d{4}-\d\d-\d\d$/.test(date) && await content.day(date)
     if (!d) throw new HttpError(404, '这一天没有报告')
@@ -128,6 +130,7 @@ export function createRoutes({ content, store, isUpload }) {
         prev: list[i - 1] ?? null,
         next: list[i + 1] ?? null,
         week: weekOf(date),
+        poolCount: (await poolOf(date))?.items?.length ?? 0,
         films: d.films.map(f => view(f, v, false, watch)),
       }
     }],
@@ -211,6 +214,18 @@ export function createRoutes({ content, store, isUpload }) {
         films: fs.reverse().slice(0, 60).map(f => ({ ...view(f, v, false, watch), hidden: q || byShot ? hidden[f.id] ?? 0 : 0 })),
         moments: q || byShot ? ms.filter(m => open.has(m.film)).slice(0, 60).map(({ keys, ...m }) => { const f = byId.get(m.film); return { ...m, video: { id: f.id, title: f.title, author: f.author, source: f.source, url: f.url, thumb: f.thumb, date: f.date } } }) : [],
       }
+    }],
+    ['GET', /^\/api\/pool$/, async (_, __, ___, query) => {
+      const map = await allPools()
+      const allDates = Object.keys(map).sort().reverse()
+      const date = (query.get('date') ?? '').trim()
+      const plat = (query.get('platform') ?? '').trim()
+      const slot = (query.get('slot') ?? '').trim()
+      const selected = date && map[date] ? [date] : allDates
+      const raw = selected.flatMap(dt => (map[dt]?.items ?? []).map(it => ({ ...it, date: dt })))
+      const bar = map[date || allDates[0]]?.bar ?? null
+      const items = raw.filter(it => (!plat || it.platform === plat) && (!slot || it.slot === slot))
+      return { dates: allDates, date: date || '', bar, total: raw.length, items }
     }],
     ['GET', /^\/api\/me$/, async v => {
       const films = new Map((await everyFilm()).map(f => [f.id, f]))

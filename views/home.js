@@ -100,10 +100,10 @@ export default async function home(el, [date]) {
             </div>
           </article>`)}
         </div>
-        <p class="next"><a class="btn" href="/week/${d.week}">本周圈选排名</a><a class="btn" href="/library">去影视库搜画面</a></p>
+        <p class="next"><a class="btn" href="/week/${d.week}">本周圈选排名</a><a class="btn" href="/library">去影视库搜画面</a>${d.poolCount > 0 && html`<a class="btn" href="/library?tab=pool&date=${date}">其他达标爆款（${d.poolCount} 部）</a>`}</p>
       </section>` : html`<section class="band how"><h2>先在脑子里拍一遍，再看别人怎么拍</h2>
         <div class="steps"><p><b>听故事</b>银幕上只有情节。画风、镜头、配乐，一个字都不提。</p><p><b>自己拍</b>闭上眼睛，想第一个画面，想它怎么动、停在哪里。</p><p><b>看成片</b>灯暗下来，原片开映。你和作者的差别，一项一项对着看。</p></div>
-        <p class="next"><a class="btn" href="/week/${d.week}">本周圈选排名</a>${d.broadcast && html`<a class="btn" href="${d.broadcast}" target="_blank" rel="noopener">今天的播报视频</a>`}</p></section>`}`)
+        <p class="next"><a class="btn" href="/week/${d.week}">本周圈选排名</a>${d.poolCount > 0 && html`<a class="btn" href="/library?tab=pool&date=${date}">其他达标爆款（${d.poolCount} 部）</a>`}${d.broadcast && html`<a class="btn" href="${d.broadcast}" target="_blank" rel="noopener">今天的播报视频</a>`}</p></section>`}`)
 
     const screen = el.querySelector('.screen'), enter = el.querySelector('#enter')
     function center(row) {
