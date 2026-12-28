@@ -179,7 +179,7 @@ export default async function notebook(el, { film: filmId, id }) {
   async function open(source) {
     player?.destroy(); player = null
     try { const p = await createPlayer(stage, source); if (gone) return p.destroy(); player = p; if (wantPlay) { wantPlay = false; p.play() } if (p.duration) video.duration = p.duration; drawRhythm() }
-    catch (e) { if (!gone) put(stage, html`<img src="${video.thumb}" alt=""><p class="stagemsg">${e.message}${video.url && html`<a class="btn main" href="${video.url}" target="_blank" rel="noopener">到原站看</a>`}</p>`) }
+    catch (e) { if (!gone) put(stage, html`<img src="${video.thumb}" alt=""><p class="stagemsg">${e.message}${video.url && html`<a class="btn main" href="${video.url}" data-film-id="${video.id}" data-film-day="${video.date}" target="_blank" rel="noopener">到原站看</a>`}</p>`) }
   }
   draw(); open(video.source)
   tick = setInterval(() => {

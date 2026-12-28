@@ -1,0 +1,5 @@
+.wrangler/
+node_modules/
+schema.sql
+.DS_Store
+Thumbs.db

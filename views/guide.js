@@ -1,4 +1,4 @@
-import { api, html, put, toast } from '../lib.js'
+import { api, html, put, toast, SITE_NAME } from '../lib.js'
 import chapters from '../guide-data.js'
 
 const demo = ({ img, zoom = 1, y = 50, move, posts, tracks }) => tracks
@@ -6,7 +6,7 @@ const demo = ({ img, zoom = 1, y = 50, move, posts, tracks }) => tracks
   : html`<div class="cam ${move ? 'mv-' + move : ''}"><img src="${img}" alt="" style="${move ? '' : `transform:scale(${zoom});transform-origin:50% ${y}%`}">${posts && html`<u></u>`}</div>`
 
 export default async function guide(el) {
-  document.title = '视听指南 · 先拍后看'
+  document.title = `视听指南 · ${SITE_NAME}`
   put(el, html`<section class="cover"><img src="/img/g-far.webp" alt=""><div class="band"><h1>视听指南</h1><p class="lead">看懂别人怎么拍，再告诉 AI 你想怎么拍。</p>
       <nav class="toc" aria-label="章节">${chapters.map(c => html`<a href="#${c.id}" data-jump="${c.id}">${c.name}</a>`)}</nav></div></section>
     ${chapters.map(c => html`<section class="chapter band" id="${c.id}"><header><h2>${c.name}</h2><p class="lead">${c.lead}</p></header>

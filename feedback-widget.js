@@ -8,6 +8,7 @@
   const style = document.createElement('style')
   style.textContent = `
     .tdf-fab{position:fixed;right:18px;bottom:18px;z-index:90;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,235,215,.22);background:rgba(20,16,18,.92);color:#f6ebe2;font:500 13px/1 "Microsoft YaHei UI",system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(8px);transition:transform .14s,border-color .14s}
+    @media(max-width:700px){.tdf-fab{bottom:70px;right:12px;height:34px;padding:0 12px;font-size:12px}}
     .tdf-fab:hover{transform:translateY(-1px);border-color:rgba(229,169,59,.6)}
     .tdf-mask{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.48);display:flex;align-items:flex-end;justify-content:flex-end;padding:20px}
     .tdf-box{width:min(360px,calc(100vw - 32px));background:#171315;color:#f5ebe2;border:1px solid rgba(255,235,215,.16);border-radius:14px;padding:16px;box-shadow:0 18px 48px rgba(0,0,0,.6);font:13px/1.5 "Microsoft YaHei UI",system-ui,sans-serif}

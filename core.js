@@ -1,4 +1,4 @@
-// 接口逻辑: 服务器(server.mjs)和静态演示版(demo/api.js)共用。数据从哪来、存到哪由 content 和 store 决定。
+// 接口逻辑: 服务器(server.mjs)和静态版(demo/api.js)共用。数据从哪来、存到哪由 content 和 store 决定。
 export const SKETCH_KEYS = ['opening', 'style', 'camera', 'sound', 'diff']
 const MAX_SHOTS = 400
 
@@ -34,6 +34,14 @@ export function rank(docs, q) {
   return scored.filter(d => d.score > 0 && d.score >= best * .35).sort((a, b) => b.score - a.score)
 }
 
+/** 兼容旧链接前缀: yt-<id> 与 yo-<id> 互认。 */
+function idAliases(id) {
+  const out = [id]
+  if (id.startsWith('yt-')) out.push('yo-' + id.slice(3))
+  else if (id.startsWith('yo-')) out.push('yt-' + id.slice(3))
+  return out
+}
+
 /**
  * content: { dates(), day(date), report(week) }, 找不到返回 null
  * store: { likes(film), liked(v,film), like(v,film,on), revealed(v,film), reveal(v,film), seen(v), sketch(v,film), saveSketch(v,film,s),
@@ -49,16 +57,49 @@ export function createRoutes({ content, store, isUpload }) {
     return { ...d, date, films: d.films.map(f => ({ ...f, date })) }
   }
   const everyFilm = async () => (await Promise.all((await dates()).map(day))).flatMap(d => d.films)
-  const film = async id => { const f = (await everyFilm()).find(f => f.id === id); if (!f) throw new HttpError(404, '没有这个视频'); return f }
+  const film = async id => {
+    const all = await everyFilm()
+    const aliases = idAliases(id)
+    const f = all.find(x => aliases.includes(x.id))
+    if (!f) throw new HttpError(404, '没有这个视频')
+    return f
+  }
+  const isWatch = query => query?.get?.('mode') === 'watch'
 
-  /** 未揭晓时只给故事: 标题、链接、画风、数据都不下发, 看网络请求也剧透不了。 */
-  function view(f, v, full = false) {
-    const open = store.revealed(v, f.id)
-    const base = { id: f.id, date: f.date, slot: f.slot, platform: f.platform, duration: f.duration, logline: f.logline, revealed: open }
+  /**
+   * 两种看法统一视图：
+   * - 先拍后看（默认接口行为 / mode=shoot）：未揭晓时只给故事，标题、链接、画风、数据都不下发，看网络请求也剧透不了。
+   * - 直接看（mode=watch）：直接下发完整信息（含封面、片名、播放量、为什么火、逐镜时间点等）。
+   */
+  function view(f, v, full = false, watch = false) {
+    const seen = store.revealed(v, f.id)
+    const open = watch || seen
+    const base = { id: f.id, date: f.date, slot: f.slot, platform: f.platform, duration: f.duration, logline: f.logline, revealed: open, seen }
     if (full) base.story = f.story
     if (!open) return base
-    return { ...base, title: f.title, author: f.author, thumb: f.thumb, likes: store.likes(f.id), liked: store.liked(v, f.id),
-      ...(full && { source: f.source, url: f.url, stats: f.stats, actual: f.actual, why: f.why, genre: f.genre, draft: !!f.draft, demo: !!f.demo, glow: f.glow ?? null }) }
+    return {
+      ...base,
+      title: f.title,
+      short_title: f.short_title ?? '',
+      viral_angle: f.viral_angle ?? '',
+      author: f.author,
+      thumb: f.thumb,
+      likes: store.likes(f.id),
+      liked: store.liked(v, f.id),
+      ...(watch && { stats: f.stats, why: f.why, genre: f.genre, source: f.source, url: f.url }),
+      ...(full && {
+        source: f.source,
+        url: f.url,
+        stats: f.stats,
+        actual: f.actual,
+        why: f.why,
+        genre: f.genre,
+        draft: !!f.draft,
+        demo: !!f.demo,
+        glow: f.glow ?? null,
+        moments: f.moments ?? [],
+      }),
+    }
   }
   function cleanShots(list) {
     if (!Array.isArray(list) || list.length > MAX_SHOTS) throw new HttpError(400, `镜头数量要在 ${MAX_SHOTS} 以内`)
@@ -76,34 +117,56 @@ export function createRoutes({ content, store, isUpload }) {
 
   return [
     ['GET', /^\/api\/days$/, async () => (await dates()).reverse()],
-    ['GET', /^\/api\/day\/([\d-]+)$/, async (v, [date]) => {
+    ['GET', /^\/api\/day\/([\d-]+)$/, async (v, [date], _, query) => {
+      const watch = isWatch(query)
       const d = await day(date), list = await dates(), i = list.indexOf(date)
-      return { date, broadcast: d.broadcast ?? null, prev: list[i - 1] ?? null, next: list[i + 1] ?? null, week: weekOf(date), films: d.films.map(f => view(f, v)) }
+      return {
+        date,
+        broadcast: d.broadcast ?? null,
+        missing_slots: d.missing_slots ?? null,
+        note: d.note ?? null,
+        prev: list[i - 1] ?? null,
+        next: list[i + 1] ?? null,
+        week: weekOf(date),
+        films: d.films.map(f => view(f, v, false, watch)),
+      }
     }],
-    ['GET', /^\/api\/film\/([\w-]+)$/, async (v, [id]) => {
+    ['GET', /^\/api\/film\/([\w-]+)$/, async (v, [id], _, query) => {
+      const watch = isWatch(query)
       const f = await film(id)
-      return { ...view(f, v, true), sketch: store.sketch(v, id), notebooks: store.revealed(v, id) ? store.notesOn(id).map(noteBrief) : [] }
+      // 直接看模式打开影片页即算看过，这样点赞不会被 403 挡住
+      if (watch) store.reveal(v, f.id)
+      const open = watch || store.revealed(v, f.id)
+      return {
+        ...view(f, v, true, watch),
+        sketch: store.sketch(v, f.id),
+        notebooks: open ? store.notesOn(f.id).map(noteBrief) : [],
+      }
     }],
     ['PUT', /^\/api\/film\/([\w-]+)\/sketch$/, async (v, [id], body) => {
-      await film(id)
+      const f = await film(id)
       const s = Object.fromEntries(SKETCH_KEYS.map(k => [k, text(body[k], 1000)]).filter(([, t]) => t))
-      store.saveSketch(v, id, s)
+      store.saveSketch(v, f.id, s)
       return s
     }],
-    ['POST', /^\/api\/film\/([\w-]+)\/reveal$/, async (v, [id]) => { const f = await film(id); store.reveal(v, id); return view(f, v, true) }],
-    ['PUT', /^\/api\/film\/([\w-]+)\/like$/, async (v, [id], body) => {
-      await film(id)
-      if (!store.revealed(v, id)) throw new HttpError(403, '看过成片才能点赞')
-      store.like(v, id, !!body.on)
-      return { likes: store.likes(id), liked: !!body.on }
+    ['POST', /^\/api\/film\/([\w-]+)\/reveal$/, async (v, [id]) => {
+      const f = await film(id)
+      store.reveal(v, f.id)
+      return view(f, v, true)
     }],
-    ['GET', /^\/api\/film\/([\w-]+)\/notebook$/, async (v, [id]) => { await film(id); const n = store.noteOf(v, id); return n ? noteView(n, v) : null }],
+    ['PUT', /^\/api\/film\/([\w-]+)\/like$/, async (v, [id], body) => {
+      const f = await film(id)
+      if (!store.revealed(v, f.id)) throw new HttpError(403, '看过成片才能点赞')
+      store.like(v, f.id, !!body.on)
+      return { likes: store.likes(f.id), liked: !!body.on, id: f.id, date: f.date }
+    }],
+    ['GET', /^\/api\/film\/([\w-]+)\/notebook$/, async (v, [id]) => { const f = await film(id); const n = store.noteOf(v, f.id); return n ? noteView(n, v) : null }],
     ['PUT', /^\/api\/film\/([\w-]+)\/notebook$/, async (v, [id], body) => {
-      await film(id)
+      const f = await film(id)
       const shots = cleanShots(body.shots), published = !!body.published
       if (published && !shots.length) throw new HttpError(400, '至少记一个镜头才能公开')
-      store.saveNote(v, id, { title: text(body.title, 80), author: text(body.author, 24), published, shots })
-      return noteView(store.noteOf(v, id), v)
+      store.saveNote(v, f.id, { title: text(body.title, 80), author: text(body.author, 24), published, shots })
+      return noteView(store.noteOf(v, f.id), v)
     }],
     ['GET', /^\/api\/notebook\/([\w-]+)$/, async (v, [id]) => {
       const n = store.note(id)
@@ -112,14 +175,16 @@ export function createRoutes({ content, store, isUpload }) {
       return { ...noteView(n, v), video: { id: f.id, title: f.title, author: f.author, url: f.url, source: f.source, duration: f.duration, thumb: f.thumb, date: f.date } }
     }],
     ['GET', /^\/api\/weeks$/, async () => [...new Set((await dates()).map(weekOf))].reverse()],
-    ['GET', /^\/api\/week\/(\d{4}-W\d\d)$/, async (v, [id]) => {
+    ['GET', /^\/api\/week\/(\d{4}-W\d\d)$/, async (v, [id], _, query) => {
+      const watch = isWatch(query)
       const days = (await dates()).filter(d => weekOf(d) === id)
       if (!days.length) throw new HttpError(404, '这一周没有报告')
       const films = (await everyFilm()).filter(f => days.includes(f.date))
-      const ranked = films.map(f => ({ ...view(f, v), likes: store.likes(f.id), heat: f.stats?.heat ?? 0 })).sort((a, b) => b.likes - a.likes || b.heat - a.heat)
+      const ranked = films.map(f => ({ ...view(f, v, false, watch), likes: store.likes(f.id), heat: f.stats?.heat ?? 0 })).sort((a, b) => b.likes - a.likes || b.heat - a.heat)
       return { id, days, report: await content.report(id), films: ranked, hottest: [...ranked].sort((a, b) => b.heat - a.heat)[0].id }
     }],
     ['GET', /^\/api\/library$/, async (v, _, __, query) => {
+      const watch = isWatch(query)
       const p = k => (query.get(k) ?? '').trim().slice(0, 100), q = p('q')
       const films = await everyFilm(), byId = new Map(films.map(f => [f.id, f]))
       const genres = f => (f.genre ?? '').split(/[，,]/).map(s => s.trim()).filter(Boolean)
@@ -133,14 +198,19 @@ export function createRoutes({ content, store, isUpload }) {
       const byShot = p('size') || p('move') || p('tag')
       let ms = moments.filter(m => okFilm(byId.get(m.film)) && (!p('size') || m.size === p('size')) && (!p('move') || m.move === p('move')) && (!p('tag') || (m.tags ?? []).includes(p('tag'))))
       if (q) ms = rank(ms.map(m => ({ m, text: `${m.text ?? ''} ${m.keys ?? ''}` })), q).map(d => d.m)
-      // 没看过的片子: 片名、画面描述都不能出现, 只告诉有几处命中; 片名也不参与匹配, 避免靠搜索猜出来
-      const open = new Set(films.filter(f => store.revealed(v, f.id)).map(f => f.id)), hidden = facet(ms.filter(m => !open.has(m.film)), m => m.film)
+      // 直接看模式不隐藏没看过的片；先拍后看模式下，没看过的片子片名、画面描述都不下发
+      const open = new Set(films.filter(f => watch || store.revealed(v, f.id)).map(f => f.id))
+      const hidden = facet(ms.filter(m => !open.has(m.film)), m => m.film)
       const hit = new Set(ms.map(m => m.film))
       let fs = films.filter(okFilm)
-      if (q) { const found = new Set(rank(fs.map(f => ({ id: f.id, text: [f.logline, ...f.story, f.genre, ...(open.has(f.id) ? [f.title, f.author, ...Object.values(f.actual ?? {})] : [])].join(' ') })), q).map(d => d.id)); fs = fs.filter(f => found.has(f.id) || hit.has(f.id)) }
+      if (q) { const found = new Set(rank(fs.map(f => ({ id: f.id, text: [f.logline, ...f.story, f.genre, ...(open.has(f.id) ? [f.title, f.short_title ?? '', f.author, ...Object.values(f.actual ?? {})] : [])].join(' ') })), q).map(d => d.id)); fs = fs.filter(f => found.has(f.id) || hit.has(f.id)) }
       if (byShot) fs = fs.filter(f => hit.has(f.id))
-      return { facets, total: { films: films.length, moments: moments.length }, films: fs.reverse().slice(0, 60).map(f => ({ ...view(f, v), hidden: q || byShot ? hidden[f.id] ?? 0 : 0 })),
-        moments: q || byShot ? ms.filter(m => open.has(m.film)).slice(0, 60).map(({ keys, ...m }) => { const f = byId.get(m.film); return { ...m, video: { id: f.id, title: f.title, author: f.author, source: f.source, url: f.url, thumb: f.thumb } } }) : [] }
+      return {
+        facets,
+        total: { films: films.length, moments: moments.length },
+        films: fs.reverse().slice(0, 60).map(f => ({ ...view(f, v, false, watch), hidden: q || byShot ? hidden[f.id] ?? 0 : 0 })),
+        moments: q || byShot ? ms.filter(m => open.has(m.film)).slice(0, 60).map(({ keys, ...m }) => { const f = byId.get(m.film); return { ...m, video: { id: f.id, title: f.title, author: f.author, source: f.source, url: f.url, thumb: f.thumb, date: f.date } } }) : [],
+      }
     }],
     ['GET', /^\/api\/me$/, async v => {
       const films = new Map((await everyFilm()).map(f => [f.id, f]))

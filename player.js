@@ -9,8 +9,12 @@ const loadYouTube = () => ytReady ??= new Promise((ok, fail) => {
 })
 
 export async function createPlayer(stage, source) {
+  if (!source || typeof source !== 'object') throw new Error('这个平台暂时不能站内播放')
   if (source.kind === 'youtube') return youtube(stage, source)
   if (source.kind === 'bilibili') return bilibili(stage, source)
+  if (source.kind === 'tiktok') return tiktok(stage, source)
+  // 未知平台（如抖音、小红书或无本地视频源）给出中文兜底提示，不露出英文报错
+  if (!source.src || typeof source.src !== 'string') throw new Error('这个平台暂时不能站内播放')
   // 站内短片整段取回再播: 不是所有静态托管都支持分段读取, 不支持时拖动会跳回开头
   if (!source.src.startsWith('/')) return native(stage, source.src)
   const r = await fetch(source.src).catch(() => null)
@@ -44,6 +48,53 @@ function bilibili(stage, { id }) {
   const load = (t, auto) => { f.src = `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(id)}&t=${Math.floor(t)}&autoplay=${auto}&danmaku=0` }
   load(0, 0); stage.replaceChildren(f)
   return { video: null, time: () => null, seek: t => load(t, 1), play() {}, pause() {}, playing: () => false, rate() {}, destroy: () => f.remove(), limited: true }
+}
+
+// TikTok 官方嵌入播放器 (/player/v1/<id>): 通过 postMessage 通信，能读到时间时自动接入统一接口，读不到时退化为 limited。
+function tiktok(stage, { id }) {
+  const f = document.createElement('iframe')
+  f.allow = 'encrypted-media; autoplay; fullscreen'
+  f.title = 'TikTok 播放器'
+  f.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(id)}?music_info=1&description=1&rel=0`
+  stage.replaceChildren(f)
+
+  let curTime = null, isPlaying = false, ready = false, pendingSeek = null
+  const send = (type, value) => {
+    const msg = { 'x-tiktok-player': true, type }
+    if (value !== undefined) msg.value = value
+    try { f.contentWindow?.postMessage(msg, 'https://www.tiktok.com') } catch {}
+  }
+  const onMsg = e => {
+    if (!e.origin || !e.origin.includes('tiktok.com')) return
+    const d = e.data
+    if (!d || !d['x-tiktok-player']) return
+    if (d.type === 'onPlayerReady') {
+      ready = true
+      if (pendingSeek !== null) { send('seekTo', pendingSeek); pendingSeek = null }
+    } else if (d.type === 'onCurrentTime') {
+      const val = typeof d.value === 'number' ? d.value : Number(d.value?.currentTime)
+      if (Number.isFinite(val)) curTime = val
+    } else if (d.type === 'onStateChange') {
+      isPlaying = Number(d.value) === 1
+    }
+  }
+  addEventListener('message', onMsg)
+
+  return {
+    video: null,
+    time: () => curTime,
+    seek: t => {
+      const sec = Math.max(0, Number(t) || 0)
+      if (ready) send('seekTo', sec); else pendingSeek = sec
+    },
+    play: () => send('play'),
+    pause: () => send('pause'),
+    playing: () => isPlaying,
+    rate() {},
+    mute: () => send('mute'),
+    get limited() { return curTime === null },
+    destroy() { removeEventListener('message', onMsg); f.remove() },
+  }
 }
 
 function native(stage, src) {

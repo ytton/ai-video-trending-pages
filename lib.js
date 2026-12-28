@@ -6,6 +6,41 @@ const esc = v => v instanceof Safe ? v.s : Array.isArray(v) ? v.map(esc).join(''
 export const html = (s, ...v) => new Safe(s.reduce((out, part, i) => out + esc(v[i - 1]) + part))
 export const put = (el, content) => { el.innerHTML = String(content); return el }
 
+export const SITE_NAME = 'AI爆款早知道'
+const MODE_KEY = 'td.mode'
+
+/** 观看模式: 'watch'(直接看，默认) 或 'shoot'(先拍后看)。URL 参数 ?mode= 优先并同步记住到 localStorage。 */
+export function getMode() {
+  try {
+    const q = new URLSearchParams(location.search).get('mode')
+    if (q === 'watch' || q === 'shoot') {
+      try { localStorage.setItem(MODE_KEY, q) } catch {}
+      return q
+    }
+    const saved = localStorage.getItem(MODE_KEY)
+    if (saved === 'watch' || saved === 'shoot') return saved
+  } catch {}
+  return 'watch'
+}
+
+export function setMode(mode) {
+  const m = mode === 'shoot' ? 'shoot' : 'watch'
+  try { localStorage.setItem(MODE_KEY, m) } catch {}
+  try {
+    const u = new URL(location.href)
+    u.searchParams.set('mode', m)
+    history.replaceState(null, '', u.pathname + u.search + u.hash)
+  } catch {}
+  return m
+}
+
+export function filmHref(id, mode = getMode(), extra = {}) {
+  const q = new URLSearchParams()
+  q.set('mode', mode)
+  for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== null && v !== '') q.set(k, String(v))
+  return `/film/${id}?${q}`
+}
+
 export async function api(method, url, body) {
   const image = body instanceof Blob
   let r

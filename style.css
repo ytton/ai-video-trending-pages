@@ -31,6 +31,7 @@ select{width:auto;min-height:44px}::placeholder{color:#a58c85}label{font-weight:
 .house{position:relative;padding:90px var(--gut) 28px;display:grid;gap:18px;justify-items:center;background:linear-gradient(#0000,#0d0606e6 62%,var(--night))}
 .title{font:900 clamp(17px,4.7cqw,58px)/1.5 var(--serif);text-align:center;padding:0 7cqw;max-width:20em;margin:auto;text-shadow:0 0 .6em #fff8}.inter{font-size:clamp(20px,5.6cqw,68px)}
 .fade{animation:fade .9s ease-out}@keyframes fade{from{opacity:0;filter:blur(8px)}}
+.screen>.fade{position:relative;width:100%;height:100%;display:grid;place-items:center}
 .shown{position:absolute;inset:0}.shown img{width:100%;height:100%;object-fit:cover}.shown p{position:absolute;inset:auto 0 0;padding:14% 6% 4%;color:#fff;font:900 clamp(16px,3.6cqw,42px)/1.3 var(--serif);background:linear-gradient(#0000,#000c)}
 #line{display:grid;width:100%}
 .say{color:var(--dim)}
@@ -159,3 +160,66 @@ input.tc{width:5.6em!important;padding:6px 8px!important}.line .tc{font-weight:7
 .many{--sw:min(62vw,calc((100svh - 385px)*2.256))}
 @media(max-width:900px){.many{--sw:min(94vw,560px)}.places{width:100%}.places button{font-size:17px}}
 .demobar{position:relative;z-index:4;margin:0;padding:8px var(--gut);background:var(--velvet);color:var(--text);font-size:14px;text-align:center}
+
+/* 双模式切换开关（紧贴日期，沿用放映厅丝绒红/暖白/红蜡笔风格） */
+.mode-switch{display:inline-flex;align-items:center;border:1px solid var(--line);background:#120708cc;border-radius:2px;padding:3px;gap:2px}
+.mode-switch button{border:0;background:none;color:var(--dim);padding:6px 14px;min-height:36px;font:700 14px/1 var(--sans);border-radius:2px;transition:background .2s,color .2s}
+.mode-switch button:hover{color:var(--text)}
+.mode-switch button[aria-pressed=true]{background:var(--deep);color:#fff}
+
+/* 直接看模式：带封面的影票 + 银幕点击跳转 */
+.shown{display:block;text-decoration:none;color:inherit}
+.ticket-watch{width:340px;min-height:112px}
+.wtk{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;align-items:center;padding:10px 14px;width:100%}
+.wtk-thumb{aspect-ratio:16/10;overflow:hidden;background:#1a0b0c;border-radius:2px}
+.wtk-thumb img{width:100%;height:100%;object-fit:cover}
+.wtk-info{display:grid;gap:3px;min-width:0}
+.wtk-info b{font:900 16px/1.3 var(--serif);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.wtk-info small{color:#6b4038;font-size:12px;line-height:1.35}
+.wtk-why{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* 今日播报视频位（直接看首页最显眼位置） */
+.broadcast-box{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:linear-gradient(180deg,#160809,#0d0606)}
+.broadcast-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px}
+.broadcast-media video{width:min(100%,960px);aspect-ratio:16/9;background:#000;border:1px solid var(--line);margin-inline:auto;display:block}
+
+/* 直接看首页：今日全部影片展示区 */
+.showcase-list{display:grid;gap:32px;margin-top:28px!important}
+.showcard{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:28px;align-items:center;padding:24px;background:var(--room);border:1px solid var(--line)}
+.showcard-cover{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;background:#050202;text-decoration:none}
+.showcard-cover img{width:100%;height:100%;object-fit:cover;transition:transform .35s ease}
+.showcard-cover:hover img{transform:scale(1.03)}
+.play-pill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:10px 20px;background:#b01624e6;color:#fff;font-weight:700;font-size:15px;border-radius:2px;box-shadow:0 8px 24px #0009}
+.meta-pill{position:absolute;left:12px;bottom:12px;padding:4px 10px;background:#0d0606cc;color:var(--text);font-size:13px;border:1px solid #f6ebe233}
+.showcard-body{display:grid;gap:12px;align-content:start}
+.showcard-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.showcard-hall{padding:2px 8px;background:var(--velvet);color:var(--screen);font-weight:700}
+.showcard-slot{color:var(--dim)}
+.viral-tag{padding:2px 10px;border:1px solid #e3344080;color:#f8c7be;font-weight:600}
+.showcard-body h3{font:900 clamp(20px,2vw,28px)/1.35 var(--serif)}
+.showcard-body h3 a{text-decoration:none}.showcard-body h3 a:hover{text-decoration:underline}
+.showcard-why{color:#e6d3ca;line-height:1.7}
+.showcard-meta{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--dim);font-size:14px}
+.showcard-meta b{color:var(--text);font-variant-numeric:tabular-nums}
+.showcard-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+
+/* 影片页：直接看四项成片拆解 + 看过了标记 + 模式切换提示 */
+.actual-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:24px!important}
+.actual-card{padding:20px 22px;background:var(--room);border:1px solid var(--line);display:grid;gap:8px;align-content:start}
+.actual-card h3{font:900 18px/1.4 var(--serif);color:var(--screen)}
+.actual-card p{color:#e6d3ca;line-height:1.7}
+.seen-badge{padding:6px 14px;background:var(--velvet);color:var(--screen);font-size:14px;border-radius:2px;text-align:center}
+.mode-prompt{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+.mode-prompt>*+*{margin-top:0}
+.film-moments{margin-top:24px!important}
+
+@media(max-width:900px){
+  .showcard{grid-template-columns:1fr;padding:16px;gap:16px}
+}
+@media(max-width:700px){
+  .marquee{gap:10px 14px}
+  .ticket-watch{width:288px}
+  .wtk{grid-template-columns:72px minmax(0,1fr);padding:8px 10px}
+  .showcard-acts .btn{min-height:42px;padding:6px 14px;font-size:14px}
+  .mode-switch button{padding:6px 12px;font-size:13px}
+}
